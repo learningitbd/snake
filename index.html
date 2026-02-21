@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Responsive Neon Snake - Noyon Islam Tuhin</title>
+    <style>
+        /* CSS Section */
+        * { box-sizing: border-box; margin: 0; padding: 0; touch-action: none; }
+        
+        body {
+            background-color: #050505;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            color: #fff;
+            overflow: hidden;
+            padding: 10px;
+        }
+
+        /* Scoreboard: সব ডিভাইসে সেন্টারে থাকবে */
+        .scoreboard {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            width: 100%;
+            justify-content: center;
+        }
+        .score-box {
+            background: rgba(0, 255, 136, 0.1);
+            border: 2px solid #00ff88;
+            padding: 5px 15px;
+            border-radius: 10px;
+            text-align: center;
+            min-width: 90px;
+        }
+        .label { font-size: 10px; color: #00ff88; text-transform: uppercase; display: block; }
+        .val { font-size: 20px; font-weight: bold; text-shadow: 0 0 5px #00ff88; }
+
+        /* Canvas Wrapper: রেসপন্সিভ করার মূল চাবিকাঠি */
+        #game-container { 
+            position: relative; 
+            width: 100%;
+            max-width: 400px; /* পিসিতে বড় হবে না */
+            aspect-ratio: 1 / 1;
+        }
+        canvas {
+            background: #000;
+            border: 3px solid #00ff88;
+            display: block;
+            border-radius: 12px;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.3);
+            width: 100%; /* কন্টেইনার অনুযায়ী ছোট-বড় হবে */
+            height: auto;
+        }
+
+        /* Game Over Menu */
+        #menu {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 10px;
+            z-index: 1000;
+        }
+        #menu h1 { color: #ff0055; font-size: 30px; text-shadow: 0 0 10px #ff0055; }
+        #restartBtn {
+            background: #00ff88; color: #000; border: none;
+            padding: 10px 25px; font-size: 16px; font-weight: bold;
+            border-radius: 50px; cursor: pointer; margin-top: 15px;
+        }
+
+        /* Responsive Controls (D-Pad) */
+        .controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(3, 60px);
+            grid-template-rows: repeat(2, 60px);
+            gap: 10px;
+        }
+        .btn {
+            width: 60px; height: 60px;
+            background: rgba(0, 255, 136, 0.05);
+            border: 2px solid #00ff88;
+            border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 20px; color: #00ff88; cursor: pointer;
+        }
+        .btn:active { background: #00ff88; color: #000; }
+        .up { grid-column: 2; }
+        .left { grid-column: 1; grid-row: 2; }
+        .down { grid-column: 2; grid-row: 2; }
+        .right { grid-column: 3; grid-row: 2; }
+
+        /* Footer */
+        footer {
+            margin-top: auto;
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.5);
+            text-align: center;
+            padding: 15px 0;
+            width: 100%;
+        }
+        footer b { color: #00ff88; }
+
+        /* Desktop specific adjustments */
+        @media (min-width: 768px) {
+            .controls { display: none; } /* পিসিতে বাটন দেখানোর দরকার নেই */
+            #game-container { max-width: 450px; }
+            .val { font-size: 26px; }
+        }
+
+        /* Small Height devices (landscape) */
+        @media (max-height: 500px) and (orientation: landscape) {
+            body { flex-direction: row; gap: 20px; }
+            .controls { margin-top: 0; }
+            footer { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="scoreboard">
+        <div class="score-box">
+            <span class="label">SCORE</span>
+            <span id="score" class="val">0</span>
+        </div>
+        <div class="score-box">
+            <span class="label">BEST</span>
+            <span id="highScore" class="val">0</span>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <canvas id="snakeCanvas" width="400" height="400"></canvas>
+        <div id="menu">
+            <h1>গেম ওভার!</h1>
+            <p id="finalScore" style="color: #00ff88; margin-top: 5px;"></p>
+            <button id="restartBtn">আবার খেলুন</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="btn up" onpointerdown="handleInput('UP')">▲</div>
+        <div class="btn left" onpointerdown="handleInput('LEFT')">◀</div>
+        <div class="btn down" onpointerdown="handleInput('DOWN')">▼</div>
+        <div class="btn right" onpointerdown="handleInput('RIGHT')">▶</div>
+    </div>
+
+    <footer>
+        Designed and Developed by <b>Noyon Islam Tuhin</b>
+    </footer>
+
+    <script>
+        const canvas = document.getElementById("snakeCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreDisplay = document.getElementById("score");
+        const highDisplay = document.getElementById("highScore");
+        const menu = document.getElementById("menu");
+        const restartBtn = document.getElementById("restartBtn");
+
+        const box = 20;
+        let snake, food, d, score, gameLoop;
+        let highScore = localStorage.getItem("noyonBest") || 0;
+        highDisplay.innerText = highScore;
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playEatSound() {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        function initGame() {
+            snake = [{ x: 10 * box, y: 10 * box }, { x: 9 * box, y: 10 * box }];
+            score = 0;
+            d = null; 
+            scoreDisplay.innerText = score;
+            menu.style.display = "none";
+            spawnFood();
+            if (gameLoop) clearInterval(gameLoop);
+            gameLoop = setInterval(draw, 125);
+        }
+
+        function spawnFood() {
+            food = {
+                x: Math.floor(Math.random() * 19) * box,
+                y: Math.floor(Math.random() * 19) * box
+            };
+        }
+
+        function handleInput(dir) {
+            if (dir === "LEFT" && d !== "RIGHT") d = "LEFT";
+            if (dir === "UP" && d !== "DOWN") d = "UP";
+            if (dir === "RIGHT" && d !== "LEFT") d = "RIGHT";
+            if (dir === "DOWN" && d !== "UP") d = "DOWN";
+        }
+
+        window.addEventListener("keydown", e => {
+            if (["ArrowLeft","ArrowUp","ArrowRight","ArrowDown"].includes(e.key)) e.preventDefault();
+            if (e.key === "ArrowLeft") handleInput("LEFT");
+            if (e.key === "ArrowUp") handleInput("UP");
+            if (e.key === "ArrowRight") handleInput("RIGHT");
+            if (e.key === "ArrowDown") handleInput("DOWN");
+        });
+
+        function draw() {
+            ctx.fillStyle = "black";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Food
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = "#ff0055";
+            ctx.fillStyle = "#ff0055";
+            ctx.fillRect(food.x+2, food.y+2, box-4, box-4);
+
+            // Snake
+            for (let i = 0; i < snake.length; i++) {
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = "#00ff88";
+                ctx.fillStyle = i === 0 ? "#00ff88" : `rgba(0, 255, 136, ${1 - i/snake.length})`;
+                ctx.fillRect(snake[i].x+1, snake[i].y+1, box-2, box-2);
+            }
+            ctx.shadowBlur = 0;
+
+            if (!d) return;
+
+            let headX = snake[0].x;
+            let headY = snake[0].y;
+
+            if (d === "LEFT") headX -= box;
+            if (d === "UP") headY -= box;
+            if (d === "RIGHT") headX += box;
+            if (d === "DOWN") headY += box;
+
+            if (headX < 0 || headY < 0 || headX >= canvas.width || headY >= canvas.height || collision({x: headX, y: headY}, snake)) {
+                gameOver();
+                return;
+            }
+
+            if (headX === food.x && headY === food.y) {
+                playEatSound();
+                score++;
+                scoreDisplay.innerText = score;
+                if (score > highScore) {
+                    highScore = score;
+                    localStorage.setItem("noyonBest", highScore);
+                    highDisplay.innerText = highScore;
+                }
+                spawnFood();
+            } else {
+                snake.pop();
+            }
+            snake.unshift({ x: headX, y: headY });
+        }
+
+        function collision(head, array) {
+            for (let i = 0; i < array.length; i++) {
+                if (head.x === array[i].x && head.y === array[i].y) return true;
+            }
+            return false;
+        }
+
+        function gameOver() {
+            clearInterval(gameLoop);
+            document.getElementById("finalScore").innerText = "স্কোর: " + score;
+            menu.style.display = "flex";
+        }
+
+        restartBtn.onclick = initGame;
+        initGame();
+    </script>
+</body>
+</html>
